@@ -24,6 +24,42 @@ section .data
   border_char_len equ $ - border_char
   top_bottom_wall db "################################",10
   top_bottom_len equ $ - top_bottom_wall
+I_piece:
+    db 0,0,0,0
+    db 1,1,1,1
+    db 0,0,0,0
+    db 0,0,0,0
+L_piece:
+    db 0,0,1,0
+    db 1,1,1,0
+    db 0,0,0,0
+    db 0,0,0,0
+O_piece:
+    db 0,1,1,0
+    db 0,1,1,0
+    db 0,0,0,0
+    db 0,0,0,0
+T_piece:
+    db 0,1,0,0
+    db 1,1,1,0
+    db 0,0,0,0
+    db 0,0,0,0
+S_piece:
+    db 0,1,1,0
+    db 1,1,0,0
+    db 0,0,0,0
+    db 0,0,0,0
+Z_piece:
+    db 1,1,0,0
+    db 0,1,1,0
+    db 0,0,0,0
+    db 0,0,0,0
+J_piece:
+    db 1,0,0,0
+    db 1,1,1,0
+    db 0,0,0,0
+    db 0,0,0,0
+
 section .text
 print_string:
     mov rax, 1
@@ -117,7 +153,13 @@ get_cell:
     add rax,r8
     movzx eax, byte [rax]
     ret
-
+get_piece_cell:
+    mov rax, rsi
+    imul rax, 4
+    add rax, rdx
+    add rax, rdi
+    movzx eax, byte [rax]
+    ret
 render_grid:
     push r12
     push r15

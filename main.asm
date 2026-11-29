@@ -24,7 +24,7 @@ section .data
   border_char_len equ $ - border_char
   top_bottom_wall db "################################",10
   top_bottom_len equ $ - top_bottom_wall
-  current_piece dq t_piece
+  current_piece dq T_piece
   current_row dq 0
   current_col dq 3
 I_piece:

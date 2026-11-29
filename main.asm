@@ -24,6 +24,9 @@ section .data
   border_char_len equ $ - border_char
   top_bottom_wall db "################################",10
   top_bottom_len equ $ - top_bottom_wall
+  current_piece dq t_piece
+  current_row dq 0
+  current_col dq 3
 I_piece:
     db 0,0,0,0
     db 1,1,1,1
@@ -160,6 +163,51 @@ get_piece_cell:
     add rax, rdi
     movzx eax, byte [rax]
     ret
+; idk
+render_active_piece:
+    push r12
+    push r15
+    mov r12, 0 ;row
+.loop_start:
+    cmp r12, 4
+    jge .loop_end
+    mov r15, 0 ;column
+.loop_start2:
+    cmp r15, 4
+    jge .next_row
+    mov rdi, r12
+    mov rsi, r15
+    call get_piece_cell
+    cmp rax, 0
+    je .if
+    jne .else
+.if:
+    lea rdi, [rel dot]
+    mov rsi, dot_len
+    call print_string
+    jmp .col_done
+.else:
+    lea rdi, [rel block]
+    mov rsi, block_len
+    call print_string
+    jmp .col_done
+.col_done:
+    inc r15       
+    jmp .loop_start2
+.next_row:
+    lea rdi, [rel new_line]
+    mov rsi, new_line_len
+    call print_string
+    inc r12
+    jmp .loop_start
+.loop_end:
+    pop r15
+    pop r12
+    ret
+
+
+     
+     
 render_grid:
     push r12
     push r15

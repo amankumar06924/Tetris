@@ -25,7 +25,7 @@ section .data
   top_bottom_wall db "################################",10
   top_bottom_len equ $ - top_bottom_wall
   current_piece dq T_piece
-  current_row dq 0
+  current_row dq 5
   current_col dq 3
 I_piece:
     db 0,0,0,0
@@ -72,12 +72,15 @@ print_string:
     syscall
     ret
 clear_screen_window:
+    sub rsp, 8   ;  for stack aligment, why? before making another function call we should do stack aligment
     lea rdi, [rel clear_screen]
     mov rsi, clear_screen_len
     call print_string
     lea rdi, [rel move_curser_to_top]
     mov rsi, move_curser_to_top_len
     call print_string
+    add rsp, 8
+    ret
 
 set_cursor:
     push rbx
@@ -163,54 +166,59 @@ get_piece_cell:
     add rax, rdi
     movzx eax, byte [rax]
     ret
-; idk
+
 render_active_piece:
-    push r12
-    push r15
-    mov r12, 0 ;row
-.loop_start:
+    push rbx ; active piece address
+    push r12 ; local row
+    push r13 ; current board row
+    push r14 ; current board col
+    push r15 ; local column
+    mov rbx, [rel current_piece]
+    mov r13, [rel current_row]
+    mov r14, [rel current_col]
+    xor r12d, r12d
+.row_loop:
     cmp r12, 4
-    jge .loop_end
-    mov r15, 0 ;column
-.loop_start2:
+    jge .done
+    xor r15d, r15d
+.col_loop:
     cmp r15, 4
     jge .next_row
-    mov rdi, r12
-    mov rsi, r15
+    mov rdi, rbx
+    mov rsi, r12
+    mov rdx, r15
     call get_piece_cell
-    cmp rax, 0
-    je .if
-    jne .else
-.if:
-    lea rdi, [rel dot]
-    mov rsi, dot_len
-    call print_string
-    jmp .col_done
-.else:
+    test rax, rax
+    jz .skip_cell
+    mov rdi, r13
+    add rdi, r12
+    mov rsi, r14
+    add rsi, r15
+    imul rsi, 3
+    add rsi, 2
+    add rdi, 2
+    call set_cursor
     lea rdi, [rel block]
     mov rsi, block_len
     call print_string
-    jmp .col_done
-.col_done:
-    inc r15       
-    jmp .loop_start2
+.skip_cell:
+    inc r15
+    jmp .col_loop
 .next_row:
-    lea rdi, [rel new_line]
-    mov rsi, new_line_len
-    call print_string
     inc r12
-    jmp .loop_start
-.loop_end:
+    jmp .row_loop
+.done:
     pop r15
+    pop r14
+    pop r13
     pop r12
+    pop rbx
     ret
 
-
-     
-     
 render_grid:
     push r12
     push r15
+    sub rsp, 8
     lea rdi, [rel top_bottom_wall]
     mov rsi, top_bottom_len
     call print_string
@@ -257,26 +265,30 @@ render_grid:
     lea rdi, [rel top_bottom_wall]
     mov rsi, top_bottom_len
     call print_string
+    add rsp, 8
     pop r15
     pop r12
     ret
 
 _start:
 call initialize_board
-mov rdi,5
-mov rsi,3
-mov rdx,1
-call set_cell
-mov rdi, 5
-mov rsi, 4
-mov rdx, 1
-call set_cell
-
-mov rdi, 6
-mov rsi, 3
-mov rdx, 1
-call set_cell
+call clear_screen_window
 call render_grid
+call render_active_piece
+;call initialize_board
+;mov rdi,5
+;mov rsi,3
+;mov rdx,1
+;call set_cell
+;mov rdi, 5
+;mov rsi, 4
+;mov rdx, 1
+;call set_cell
+;mov rdi, 6
+;mov rsi, 3
+;mov rdx, 1
+;call set_cell
+;call render_grid
 ;mov rdi,rax
  ;mov rdi,5
  ;mov rsi, 10
@@ -294,4 +306,5 @@ jmp end
 
 end:
  mov rax,60
+ xor edi,edi
  syscall

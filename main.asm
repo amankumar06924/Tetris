@@ -214,7 +214,137 @@ render_active_piece:
     pop r12
     pop rbx
     ret
+;; may be 
+can_move_left:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, [rel current_piece]
+    mov r12, [rel current_col]
+    xor r13d, r13d
+.iterate_current_piece_row:
+    cmp r13, 4
+    jge .can_move
+    xor r14d, r14d
+.iterate_current_piece_col:
+    cmp r14, 4
+    jge .next_row
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r14
+    call get_piece_cell
+    test rax, rax
+    jz .next_col
+    mov rax, r12
+    add rax, r14
+    dec rax
+    js .cannot_move
+.next_col:
+    inc r14
+    jmp .iterate_current_piece_col
+.next_row:
+    inc r13
+    jmp .iterate_current_piece_row
+.cannot_move:
+    xor eax, eax
+    jmp .return
+.can_move:
+    mov eax, 1
+.return:
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
 
+can_move_right:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, [rel current_piece]
+    mov r12, [rel current_col]
+    xor r13d, r13d
+.iterate_current_piece_row:
+    cmp r13, 4
+    jge .can_move
+    xor r14d, r14d
+.iterate_current_piece_col:
+    cmp r14, 4
+    jge .next_row
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r14
+    call get_piece_cell
+    test rax, rax
+    jz .next_col
+    mov rax, r12
+    add rax, r14
+    inc rax
+    cmp rax,10
+    jge .cannot_move
+.next_col:
+    inc r14
+    jmp .iterate_current_piece_col
+.next_row:
+    inc r13
+    jmp .iterate_current_piece_row
+.cannot_move:
+    xor eax, eax
+    jmp .return
+.can_move:
+    mov eax, 1
+.return:
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+can_move_down:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, [rel current_piece]
+    mov r12, [rel current_row]
+    xor r13d, r13d
+.iterate_current_piece_row:
+    cmp r13, 4
+    jge .can_move
+    xor r14d, r14d
+.iterate_current_piece_col:
+    cmp r14, 4
+    jge .next_row
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r14
+    call get_piece_cell
+    test rax, rax
+    jz .next_col
+    mov rax, r12
+    add rax, r13
+    inc rax
+    cmp rax, 20
+    jge .cannot_move
+.next_col:
+    inc r14
+    jmp .iterate_current_piece_col
+.next_row:
+    inc r13
+    jmp .iterate_current_piece_row
+.cannot_move:
+    xor eax, eax
+    jmp .return
+.can_move:
+    mov eax, 1
+.return:
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
 render_grid:
     push r12
     push r15

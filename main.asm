@@ -3,6 +3,7 @@ global _start
 section .bss
  cursor_buffer resb 8
  board         resb 200
+ input_buffer  resb 1
 section .data
   upper_line db "====================",10
   upper_line_len equ $- upper_line
@@ -71,6 +72,56 @@ print_string:
     mov rdi, 1
     syscall
     ret
+read_input:
+    mov rax, 0
+    mov rdi, 0
+    lea rsi, [rel input_buffer]
+    mov rdx, 1
+    syscall
+    ret
+process_input:
+    sub rsp, 8
+    call read_input
+    cmp rax, 1
+    jne .done
+    movzx eax, byte [rel input_buffer]
+    cmp eax, 27
+    jne .done
+    call read_input
+    cmp rax, 1
+    jne .done
+    movzx eax, byte [rel input_buffer]
+    cmp eax, 91
+    jne .done
+    call read_input
+    cmp rax, 1
+    jne .done
+    movzx eax, byte [rel input_buffer]
+    cmp eax, 68
+    je .left
+    cmp eax, 67
+    je .right
+    cmp eax, 66
+    je .down
+    cmp eax, 65
+    je .up
+    jmp .done
+.left:
+    call move_left
+    jmp .done
+.right:
+    call move_right
+    jmp .done
+.down:
+    call move_down
+    jmp .done
+.up:
+    ; Rot
+    jmp .done
+.done:
+    add rsp, 8
+    ret
+
 clear_screen_window:
     sub rsp, 8   ;  for stack aligment, why? before making another function call we should do stack aligment
     lea rdi, [rel clear_screen]
@@ -430,26 +481,33 @@ render_grid:
     ret
 
 move_left:
+sub rsp, 8
 call can_move_left
 test rax,rax
 jz .done
 dec qword [rel current_col]
 .done:
+add rsp, 8
 ret
+
 move_right:
+sub rsp,8
 call can_move_right
 test rax, rax
 jz .done
-
 inc qword [rel current_col]
 .done:
+add rsp,8
 ret
+
 move_down:
+sub rsp,8
 call can_move_down
 test rax, rax
 jz .done
 inc qword [rel current_row]
 .done:
+add rsp,8
 ret
 
 

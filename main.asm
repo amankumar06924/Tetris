@@ -220,8 +220,10 @@ can_move_left:
     push r12
     push r13
     push r14
+    push rbp
     mov rbx, [rel current_piece]
     mov r12, [rel current_col]
+    mov rbp, [rel current_row]
     xor r13d, r13d
 .iterate_current_piece_row:
     cmp r13, 4
@@ -239,7 +241,14 @@ can_move_left:
     mov rax, r12
     add rax, r14
     dec rax
+    test rax, rax
     js .cannot_move
+    mov rdi, rbp 
+    add rdi, r13
+    mov rsi, rax
+    call get_cell 
+    cmp rax, 1 
+    je .cannot_move
 .next_col:
     inc r14
     jmp .iterate_current_piece_col
@@ -252,6 +261,7 @@ can_move_left:
 .can_move:
     mov eax, 1
 .return:
+    pop rbp
     pop r14
     pop r13
     pop r12
@@ -263,8 +273,10 @@ can_move_right:
     push r12
     push r13
     push r14
+    push rbp
     mov rbx, [rel current_piece]
     mov r12, [rel current_col]
+    mov rbp, [rel current_row]
     xor r13d, r13d
 .iterate_current_piece_row:
     cmp r13, 4
@@ -284,6 +296,12 @@ can_move_right:
     inc rax
     cmp rax,10
     jge .cannot_move
+    mov rdi, rbp
+    add rdi, r13
+    mov rsi, rax
+    call get_cell
+    cmp rax, 1
+    je .cannot_move
 .next_col:
     inc r14
     jmp .iterate_current_piece_col
@@ -296,6 +314,7 @@ can_move_right:
 .can_move:
     mov eax, 1
 .return:
+    pop rbp
     pop r14
     pop r13
     pop r12
@@ -307,8 +326,10 @@ can_move_down:
     push r12
     push r13
     push r14
+    push rbp
     mov rbx, [rel current_piece]
     mov r12, [rel current_row]
+    mov rbp, [rel current_col] 
     xor r13d, r13d
 .iterate_current_piece_row:
     cmp r13, 4
@@ -328,6 +349,12 @@ can_move_down:
     inc rax
     cmp rax, 20
     jge .cannot_move
+    mov rdi, rax ; target row
+    mov rsi, rbp ; current col store in rsi
+    add rsi, r14 ; current_col + local col
+    call get_cell ; call get cell function
+    cmp rax, 1 ; check if get_cell function return 1
+    je .cannot_move ; if 1 movement block
 .next_col:
     inc r14
     jmp .iterate_current_piece_col
@@ -340,11 +367,13 @@ can_move_down:
 .can_move:
     mov eax, 1
 .return:
+    pop rbp
     pop r14
     pop r13
     pop r12
     pop rbx
     ret
+
 render_grid:
     push r12
     push r15
@@ -399,6 +428,30 @@ render_grid:
     pop r15
     pop r12
     ret
+
+move_left:
+call can_move_left
+test rax,rax
+jz .done
+dec qword [rel current_col]
+.done:
+ret
+move_right:
+call can_move_right
+test rax, rax
+jz .done
+
+inc qword [rel current_col]
+.done:
+ret
+move_down:
+call can_move_down
+test rax, rax
+jz .done
+inc qword [rel current_row]
+.done:
+ret
+
 
 _start:
 call initialize_board

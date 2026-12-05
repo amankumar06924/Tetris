@@ -4,6 +4,11 @@ section .bss
  cursor_buffer resb 8
  board         resb 200
  input_buffer  resb 1
+ input_state   resb 1 ;; it track how many bytes of an arrow-key sequence we have received
+ original_termios resb 60
+ raw_termios      resb 60
+ current_time resq 2
+ frame_sleep resq 2
 section .data
   upper_line db "====================",10
   upper_line_len equ $- upper_line
@@ -28,6 +33,11 @@ section .data
   current_piece dq T_piece
   current_row dq 5
   current_col dq 3
+  game_running db 1
+  black_background db 27,"[40m"
+  bg_len equ $- black_background
+  last_gravity_time dq 0
+  gravity_interval  dq 500000000
 I_piece:
     db 0,0,0,0
     db 1,1,1,1
@@ -65,6 +75,104 @@ J_piece:
     db 0,0,0,0
 
 section .text
+
+sleep_frame:
+    ; tv_sec = 0
+    mov qword [rel frame_sleep], 0
+    ; tv_nsec = 16 milliseconds
+    mov qword [rel frame_sleep + 8], 16000000
+    ; nanosleep(&frame_sleep, NULL)
+    mov eax, 35
+    lea rdi, [rel frame_sleep]
+    xor esi, esi
+    syscall
+    ret
+get_time_ns:
+    ; clock_gettime(CLOCK_MONOTONIC, &current_time)
+    mov rax, 228
+    mov rdi, 1
+    lea rsi, [rel current_time]
+    syscall
+    test rax, rax
+    js .error
+    ; Calculate tv_sec * 1,000,000,000
+    mov rax, [rel current_time]
+    mov rcx, 1000000000
+    imul rax, rcx
+    add rax, [rel current_time + 8]
+    ret
+.error:
+    ret
+
+init_gravity_timer:
+    sub rsp, 8
+    call get_time_ns
+    add rsp, 8
+    test rax, rax
+    js .error
+    mov [rel last_gravity_time], rax
+    xor eax, eax
+    ret
+.error:
+    ret
+
+update_gravity:
+    sub rsp, 8
+    call get_time_ns
+    add rsp, 8
+    test rax, rax
+    js .done
+    mov rcx, [rel last_gravity_time]
+    sub rax, rcx
+    cmp rax, [rel gravity_interval]
+    jb .done
+    sub rsp, 8
+    call move_down
+    add rsp, 8
+    sub rsp, 8
+    call get_time_ns
+    add rsp, 8
+    test rax, rax
+    js .done
+    mov [rel last_gravity_time], rax
+.done:
+    ret
+
+enable_raw_mode:
+mov rax,16 ; ioctl
+mov rdi,0
+mov rsi,0x5401 ;TCGETS, give me the current terminal setting
+lea rdx,[rel original_termios]
+syscall
+test rax,rax 
+js .error ;; check rax is sign if negative means error
+lea rsi,[rel original_termios]
+lea rdi,[rel raw_termios]
+mov rcx,60
+cld       ;; clear the direction flag
+rep movsb ;; copies 60 bytes , copies one byte from RSI to RDI
+and dword [rel raw_termios+12],0xFFFFFFF5 ;disable ICANON and ECHO
+mov byte [rel raw_termios+22],0 ;;configure VTIME and VMIN
+mov byte [rel raw_termios+23],0 ;; chance to 0 to become non blocking, if VMIN=1 and VTIME=0 its blocking
+mov rax, 16
+mov rdi, 0
+mov rsi, 0x5402 ;; TCSETS, apply setting
+lea rdx, [rel raw_termios]
+syscall
+test rax, rax
+js .error
+xor eax, eax
+ret
+.error:
+ret
+disable_raw_mode:
+ mov rax, 16                  ; ioctl
+    mov rdi, 0                   ; stdin
+    mov rsi, 0x5402              ; TCSETS
+    lea rdx, [rel original_termios]
+    syscall
+    ret
+
 print_string:
     mov rax, 1
     mov rdx, rsi
@@ -79,24 +187,17 @@ read_input:
     mov rdx, 1
     syscall
     ret
+
 process_input:
     sub rsp, 8
     call read_input
     cmp rax, 1
     jne .done
     movzx eax, byte [rel input_buffer]
-    cmp eax, 27
-    jne .done
-    call read_input
-    cmp rax, 1
-    jne .done
-    movzx eax, byte [rel input_buffer]
-    cmp eax, 91
-    jne .done
-    call read_input
-    cmp rax, 1
-    jne .done
-    movzx eax, byte [rel input_buffer]
+    cmp byte [rel input_state], 0
+    je .normal_input
+    cmp byte [rel input_state], 1
+    je .escape_received
     cmp eax, 68
     je .left
     cmp eax, 67
@@ -105,19 +206,43 @@ process_input:
     je .down
     cmp eax, 65
     je .up
+    mov byte [rel input_state], 0
+    jmp .done
+.normal_input:
+    cmp eax, 'q'
+    je .quit
+    cmp eax, 27
+    je .escape
+    jmp .done
+.escape:
+    mov byte [rel input_state], 1
+    jmp .done
+.escape_received:
+    cmp eax, 91
+    je .bracket_received
+    mov byte [rel input_state], 0
+    jmp .done
+.bracket_received:
+    mov byte [rel input_state], 2
     jmp .done
 .left:
+    mov byte [rel input_state], 0
     call move_left
     jmp .done
 .right:
+    mov byte [rel input_state], 0
     call move_right
     jmp .done
 .down:
+    mov byte [rel input_state], 0
     call move_down
     jmp .done
 .up:
-    ; Rot
+    mov byte [rel input_state], 0
     jmp .done
+.quit:
+    mov byte [rel game_running], 0
+    mov byte [rel input_state], 0
 .done:
     add rsp, 8
     ret
@@ -450,8 +575,10 @@ render_grid:
     je .if
     jne .else
 .if:
+    ;lea rdi, [rel black_background]
     lea rdi, [rel dot]
     mov rsi, dot_len
+    ;mov rsi, bg_len
     call print_string
     jmp .col_done
 .else:
@@ -510,12 +637,34 @@ inc qword [rel current_row]
 add rsp,8
 ret
 
+game_loop:
+sub rsp , 8
+.loop:
+    cmp byte [rel game_running], 0
+    je .exit
+    call process_input
+    call update_gravity
+    call clear_screen_window
+    call render_grid
+    call render_active_piece
+    call sleep_frame
+    jmp .loop
+.exit:
+    add rsp , 8
+    ret
 
 _start:
+call enable_raw_mode
+call init_gravity_timer
+test rax,rax
+js end
 call initialize_board
+call init_gravity_timer
+call game_loop
+call disable_raw_mode
 call clear_screen_window
-call render_grid
-call render_active_piece
+;call render_grid
+;call render_active_piece
 ;call initialize_board
 ;mov rdi,5
 ;mov rsi,3

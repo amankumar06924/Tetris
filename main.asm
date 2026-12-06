@@ -73,6 +73,10 @@ J_piece:
     db 1,1,1,0
     db 0,0,0,0
     db 0,0,0,0
+piece_list:
+    dq I_piece,L_piece,O_piece,T_piece
+    dq S_piece,Z_piece, J_piece
+piece_index dq 0
 
 section .text
 
@@ -116,26 +120,38 @@ init_gravity_timer:
 .error:
     ret
 
+
 update_gravity:
     sub rsp, 8
     call get_time_ns
-    add rsp, 8
     test rax, rax
     js .done
     mov rcx, [rel last_gravity_time]
     sub rax, rcx
     cmp rax, [rel gravity_interval]
     jb .done
-    sub rsp, 8
+    call can_move_down
+    test rax, rax
+    jz .piece_landed
     call move_down
-    add rsp, 8
-    sub rsp, 8
+    jmp .gravity_done
+.piece_landed:
+    call lock_piece
+    call spawn_piece
+    call can_place_piece
+    test rax, rax
+    jz .game_over
+    jmp .gravity_done
+.game_over:
+    mov byte [rel game_running], 0
+    jmp .gravity_done
+.gravity_done:
     call get_time_ns
-    add rsp, 8
     test rax, rax
     js .done
     mov [rel last_gravity_time], rax
 .done:
+    add rsp, 8
     ret
 
 enable_raw_mode:
@@ -653,6 +669,125 @@ sub rsp , 8
     add rsp , 8
     ret
 
+lock_piece:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push rbp
+    mov rbx, [rel current_piece]
+    mov r12, [rel current_row]
+    mov rbp, [rel current_col]
+    xor r13d, r13d
+.iterate_current_piece_row:
+    cmp r13, 4
+    jge .return
+    xor r14d, r14d
+.iterate_current_piece_col:
+    cmp r14, 4
+    jge .next_row
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r14
+    call get_piece_cell
+    test rax, rax
+    jz .next_col
+    mov rdi, r12
+    add rdi, r13
+    mov rsi, rbp 
+    add rsi, r14
+    mov rdx, 1
+    call set_cell 
+.next_col:
+    inc r14
+    jmp .iterate_current_piece_col
+.next_row:
+    inc r13
+    jmp .iterate_current_piece_row
+.return:
+    pop rbp
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+spawn_piece:
+    push rbx
+    push r12
+    mov r12, [rel piece_index]
+    lea rbx, [rel piece_list]
+    mov rax, [rbx + r12 * 8]
+    mov [rel current_piece], rax
+    mov qword [rel current_row], 0
+    mov qword [rel current_col], 3
+    inc r12
+    cmp r12, 7
+    jl .save_index
+    xor r12d, r12d
+.save_index:
+    mov [rel piece_index], r12
+    pop r12
+    pop rbx
+    ret
+
+can_place_piece:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push rbp
+    mov rbx, [rel current_piece]
+    mov r12, [rel current_row]
+    mov rbp, [rel current_col]
+    xor r13d, r13d
+.row_loop:
+    cmp r13, 4
+    jge .can_place
+    xor r14d, r14d
+.col_loop:
+    cmp r14, 4
+    jge .next_row
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r14
+    call get_piece_cell
+    test rax, rax
+    jz .next_col
+    mov rdi, r12
+    add rdi, r13
+    cmp rdi, 0
+    jl .cannot_place
+    cmp rdi, 20
+    jge .cannot_place
+    mov rsi, rbp
+    add rsi, r14
+    cmp rsi, 0
+    jl .cannot_place
+    cmp rsi, 10
+    jge .cannot_place
+    call get_cell
+    cmp rax, 1
+    je .cannot_place
+.next_col:
+    inc r14
+    jmp .col_loop
+.next_row:
+    inc r13
+    jmp .row_loop
+.can_place:
+    mov eax, 1
+    jmp .return
+.cannot_place:
+    xor eax, eax
+.return:
+    pop rbp
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 _start:
 call enable_raw_mode
 call init_gravity_timer
@@ -660,6 +795,8 @@ test rax,rax
 js end
 call initialize_board
 call init_gravity_timer
+call spawn_piece
+call can_place_piece
 call game_loop
 call disable_raw_mode
 call clear_screen_window

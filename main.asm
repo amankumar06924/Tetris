@@ -16,19 +16,23 @@ section .data
   message_len equ $- message
   lower_line db"====================" ,10
   lower_line_len equ $- lower_line
+  hide_cursor db 27,"[?25l"
+  hide_cursor_len equ $- hide_cursor
+  show_cursor db 27,"[?25h"
+  show_cursor_len equ $- show_cursor
   clear_screen db 27,"[2J"
   clear_screen_len equ $-clear_screen
   move_curser_to_top db 27,"[H"  
   move_curser_to_top_len equ $-move_curser_to_top
-  dot db "   "
+  dot db "  "
   dot_len equ $- dot
-  block db "[] "
+  block db "[]"
   block_len equ $- block
   new_line db 10
   new_line_len equ $- new_line
   border_char db "#"
   border_char_len equ $ - border_char
-  top_bottom_wall db "################################",10
+  top_bottom_wall db "######################",10
   top_bottom_len equ $ - top_bottom_wall
   current_piece dq T_piece
   current_row dq 5
@@ -38,6 +42,7 @@ section .data
   bg_len equ $- black_background
   last_gravity_time dq 0
   gravity_interval  dq 500000000
+  score dq 0
 I_piece:
     db 0,0,0,0
     db 1,1,1,1
@@ -137,6 +142,7 @@ update_gravity:
     jmp .gravity_done
 .piece_landed:
     call lock_piece
+    call clear_lines
     call spawn_piece
     call can_place_piece
     test rax, rax
@@ -386,7 +392,7 @@ render_active_piece:
     add rdi, r12
     mov rsi, r14
     add rsi, r15
-    imul rsi, 3
+    imul rsi, 2 
     add rsi, 2
     add rdi, 2
     call set_cursor
@@ -787,9 +793,71 @@ can_place_piece:
     pop r12
     pop rbx
     ret
+clear_lines:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, 19
+.row_loop:
+    cmp rbx, 0
+    jl .done
+    xor r12d, r12d
+    mov r14, rbx
+    imul r14, 10
+    lea r15, [rel board]
+.check_row:
+    cmp r12, 10
+    jge .row_checked
+    mov rax, r14
+    add rax, r12
+    cmp byte [r15 + rax], 1
+    jne .row_not_full
+    inc r12
+    jmp .check_row
+.row_checked:
+    mov r13, rbx
+.shift_rows:
+    cmp r13, 0
+    jle .clear_top_row
+    mov rax, r13
+    imul rax, 10
+    mov rcx, r13
+    dec rcx
+    imul rcx, 10
+    mov rdi, r15
+    add rdi, rax
+    mov rsi, r15
+    add rsi, rcx
+    mov ecx, 10
+    cld
+    rep movsb
+    dec r13
+    jmp .shift_rows
+.clear_top_row:
+    mov rdi, r15
+    mov ecx, 10
+    xor eax, eax
+    rep stosb
+    add qword [rel score], 100
+    jmp .row_loop
+.row_not_full:
+    dec rbx
+    jmp .row_loop
+.done:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
 
 _start:
 call enable_raw_mode
+lea rdi, [rel hide_cursor]
+mov rsi, hide_cursor_len
+call print_string
 call init_gravity_timer
 test rax,rax
 js end
@@ -798,6 +866,9 @@ call init_gravity_timer
 call spawn_piece
 call can_place_piece
 call game_loop
+lea rdi, [rel show_cursor]
+mov rsi, show_cursor_len
+call print_string
 call disable_raw_mode
 call clear_screen_window
 ;call render_grid
